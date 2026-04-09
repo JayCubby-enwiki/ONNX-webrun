@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ONNX Inference</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0f;
+    --surface: #16161a;
+    --surface2: #1e1e24;
+    --border: #2a2a33;
+    --border2: #3a3a46;
+    --text: #e8e8f0;
+    --muted: #7a7a90;
+    --accent: #f5a623;
+    --accent2: #e08810;
+    --green: #3dd68c;
+    --red: #f56060;
+    --blue: #5b9cf6;
+    --radius: 6px;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  header .logo {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  header .tagline {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  .main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px;
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .panel-header .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--border2);
+  }
+
+  .panel-header .dot.active { background: var(--green); }
+  .panel-header .dot.warn { background: var(--accent); }
+
+  .panel-body { padding: 16px; }
+
+  .drop-zone {
+    border: 1px dashed var(--border2);
+    border-radius: var(--radius);
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(245, 166, 35, 0.05);
+  }
+
+  .drop-zone input {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .drop-zone .icon {
+    width: 32px; height: 32px;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 10px;
+    font-size: 16px;
+    color: var(--muted);
+  }
+
+  .drop-zone .label {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .drop-zone .label strong { color: var(--text); font-weight: 500; }
+  .drop-zone .ext { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  .file-loaded {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .file-loaded .name { flex: 1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-loaded .size { color: var(--muted); }
+  .file-loaded .clear { cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; }
+  .file-loaded .clear:hover { color: var(--red); }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+  }
+
+  .section { margin-bottom: 16px; }
+  .section:last-child { margin-bottom: 0; }
+
+  select, input[type="text"], input[type="number"] {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 7px 10px;
+    outline: none;
+    appearance: none;
+  }
+
+  select:focus, input:focus { border-color: var(--accent); }
+
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .meta-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  .meta-item .k { color: var(--muted); }
+  .meta-item .v { color: var(--text); font-weight: 500; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .btn {
+    width: 100%;
+    padding: 10px 16px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: var(--radius);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: background 0.15s, opacity 0.15s;
+  }
+
+  .btn:hover { background: var(--accent2); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border2);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: var(--radius);
+    padding: 7px 14px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: border-color 0.15s, color 0.15s;
+  }
+
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-ghost:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .log {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.8;
+    min-height: 40px;
+  }
+
+  .log .ok { color: var(--green); }
+  .log .err { color: var(--red); }
+  .log .info { color: var(--blue); }
+  .log .warn { color: var(--accent); }
+
+  .canvas-wrap {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 300px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .canvas-wrap canvas {
+    max-width: 100%;
+    max-height: 600px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .canvas-placeholder {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    text-align: center;
+    padding: 40px;
+  }
+
+  .canvas-placeholder svg { display: block; margin: 0 auto 12px; opacity: 0.3; }
+
+  .output-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  .badge-green { background: rgba(61, 214, 140, 0.1); color: var(--green); border: 1px solid rgba(61,214,140,0.2); }
+  .badge-amber { background: rgba(245, 166, 35, 0.1); color: var(--accent); border: 1px solid rgba(245,166,35,0.2); }
+  .badge-blue  { background: rgba(91, 156, 246, 0.1); color: var(--blue); border: 1px solid rgba(91,156,246,0.2); }
+
+  .progress-bar {
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.3s ease;
+    width: 0%;
+  }
+
+  .class-bar {
+    margin-bottom: 6px;
+  }
+
+  .class-bar .cb-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 3px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .class-bar .cb-label { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70%; }
+  .class-bar .cb-val { color: var(--accent); }
+
+  .class-bar .cb-track {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .class-bar .cb-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .tensor-info {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+  }
+
+  .tensor-info .ti-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .tensor-info .ti-row:last-child { margin-bottom: 0; }
+  .tensor-info .ti-k { color: var(--muted); }
+  .tensor-info .ti-v { color: var(--text); }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 16px 0;
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+
+  .tab {
+    padding: 8px 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    transition: color 0.12s;
+    user-select: none;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  @media (max-width: 800px) {
+    .main { grid-template-columns: 1fr; padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">&#x25B6; ONNX Inference</div>
+  <div class="tagline">client-side · no server · browser-only</div>
+</header>
+
+<div class="main">
+
+  <!-- LEFT PANEL: Controls -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+
+    <!-- Model upload -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="dot" id="dot-model"></div>
+        01 &mdash; Load Model
+      </div>
+      <div class="panel-body">
+        <div id="model-drop" class="drop-zone">
+          <input type="file" id="model-file" accept=".onnx,.ort">
+          <div class="icon">&#9654;</div>
+          <div class="label"><strong>Drop model here</strong> or click to browse</div>
+          <div class="ext">.onnx &nbsp;/&nbsp; .ort</div>
+        </div>
+        <div id="model-loaded" style="display:none; margin-top:10px;">
+          <div class="file-loaded">
+            <span class="name" id="model-name"></span>
+            <span class="size" id="model-size"></span>
+            <span class="clear" id="model-clear" title="Remove">&#215;</span>
+          </div>
+          <div id="model-meta" class="meta-grid" style="margin-top:8px;"></div>
+        </div>
+        <div id="model-log" class="log" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <!-- Image upload -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="dot" id="dot-image"></div>
+        02 &mdash; Input Image
+      </div>
+      <div class="panel-body">
+        <div id="image-drop" class="drop-zone">
+          <input type="file" id="image-file" accept="image/*">
+          <div class="icon">&#9635;</div>
+          <div class="label"><strong>Drop image here</strong> or click to browse</div>
+          <div class="ext">jpg &nbsp;/&nbsp; png &nbsp;/&nbsp; webp &nbsp;/&nbsp; bmp</div>
+        </div>
+        <div id="image-loaded" style="display:none; margin-top:10px;">
+          <div class="file-loaded">
+            <span class="name" id="image-name"></span>
+            <span class="size" id="image-size"></span>
+            <span class="clear" id="image-clear" title="Remove">&#215;</span>
+          </div>
+          <div style="margin-top:8px; border-radius:var(--radius); overflow:hidden; background:var(--surface2); border:1px solid var(--border);">
+            <img id="preview-img" style="display:block; max-width:100%; max-height:160px; width:100%; object-fit:contain;">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Config -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="dot warn"></div>
+        03 &mdash; Preprocessing
+      </div>
+      <div class="panel-body">
+        <div class="section">
+          <div class="section-label">Channel format</div>
+          <select id="cfg-format">
+            <option value="chw">NCHW — [batch, C, H, W]  (PyTorch default)</option>
+            <option value="hwc">NHWC — [batch, H, W, C]  (TF/Keras default)</option>
+          </select>
+        </div>
+        <div class="section">
+          <div class="section-label">Channel order</div>
+          <select id="cfg-channel">
+            <option value="rgb">RGB</option>
+            <option value="bgr">BGR  (OpenCV models)</option>
+            <option value="gray">Grayscale  (1 channel)</option>
+          </select>
+        </div>
+        <div class="section">
+          <div class="section-label">Normalization</div>
+          <select id="cfg-norm" onchange="updateNormFields()">
+            <option value="none">None — raw uint8 [0, 255]</option>
+            <option value="01" selected>Divide by 255  →  [0, 1]</option>
+            <option value="imagenet">ImageNet  (mean/std)</option>
+            <option value="sym">Symmetric  →  [-1, 1]</option>
+            <option value="custom">Custom mean / std</option>
+          </select>
+        </div>
+        <div id="norm-custom" style="display:none;">
+          <div class="row" style="margin-top:6px;">
+            <div>
+              <div class="section-label">Mean (R,G,B)</div>
+              <input type="text" id="cfg-mean" value="0.485,0.456,0.406" placeholder="0.485,0.456,0.406">
+            </div>
+            <div>
+              <div class="section-label">Std (R,G,B)</div>
+              <input type="text" id="cfg-std" value="0.229,0.224,0.225" placeholder="0.229,0.224,0.225">
+            </div>
+          </div>
+        </div>
+        <div class="section" style="margin-top:12px;">
+          <div class="section-label">Output interpretation</div>
+          <select id="cfg-output">
+            <option value="auto">Auto-detect</option>
+            <option value="image">Image  (3-channel float)</option>
+            <option value="classify">Classification  (logits / softmax)</option>
+            <option value="segment">Segmentation  (argmax mask)</option>
+            <option value="raw">Raw tensor view</option>
+          </select>
+        </div>
+        <div class="section" id="labels-section">
+          <div class="section-label">Class labels (optional)</div>
+          <input type="file" id="labels-file" accept=".txt,.json" style="display:none;">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <div id="labels-name" style="font-family:var(--mono); font-size:11px; color:var(--muted); flex:1;">No labels loaded</div>
+            <button class="btn-ghost" onclick="document.getElementById('labels-file').click()" style="padding:5px 10px;">Browse</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Run -->
+    <button class="btn" id="run-btn" disabled onclick="runInference()">Run Inference</button>
+    <div id="progress-wrap" style="display:none;">
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="log" id="run-log" style="margin-top:6px;"></div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT PANEL: Output -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+
+    <div class="panel" style="min-height:400px;">
+      <div class="panel-header">
+        <div class="dot" id="dot-output"></div>
+        Output
+        <div style="margin-left:auto; display:flex; gap:6px;" id="output-badges"></div>
+      </div>
+      <div class="panel-body">
+
+        <!-- Tabs -->
+        <div class="tabs" id="tabs">
+          <div class="tab active" data-tab="visual">Visual</div>
+          <div class="tab" data-tab="classify">Classification</div>
+          <div class="tab" data-tab="info">Tensor info</div>
+        </div>
+
+        <!-- Visual tab -->
+        <div class="tab-panel active" id="tab-visual">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <div class="canvas-placeholder" id="canvas-placeholder">
+              <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1" y="1" width="38" height="38" rx="4" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M5 30 L14 18 L21 26 L28 16 L35 30" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                <circle cx="29" cy="13" r="3" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+              Load a model and image to see output
+            </div>
+            <canvas id="output-canvas" style="display:none;"></canvas>
+          </div>
+          <div id="overlay-controls" style="display:none; margin-top:10px;">
+            <div class="row" style="align-items:center; gap:12px;">
+              <div class="section-label" style="margin:0; white-space:nowrap;">Overlay alpha</div>
+              <input type="range" id="alpha-slider" min="0" max="100" value="60" style="flex:1;" oninput="updateOverlay()">
+              <span style="font-family:var(--mono); font-size:11px; color:var(--accent); min-width:30px;" id="alpha-val">60%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Classification tab -->
+        <div class="tab-panel" id="tab-classify">
+          <div id="classify-content">
+            <div style="color:var(--muted); font-family:var(--mono); font-size:12px;">Run inference to see classification results.</div>
+          </div>
+        </div>
+
+        <!-- Info tab -->
+        <div class="tab-panel" id="tab-info">
+          <div id="info-content">
+            <div style="color:var(--muted); font-family:var(--mono); font-size:12px;">Run inference to see tensor details.</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="output-actions" id="output-actions" style="display:none;">
+      <button class="btn-ghost" id="dl-output-btn" onclick="downloadOutput()">&#8659; Download output image</button>
+      <button class="btn-ghost" id="dl-tensor-btn" onclick="downloadTensor()">&#8659; Download raw tensor (.json)</button>
+    </div>
+
+    <!-- Model I/O info (shown after model loads) -->
+    <div class="panel" id="io-panel" style="display:none;">
+      <div class="panel-header">
+        <div class="dot active"></div>
+        Model I/O
+      </div>
+      <div class="panel-body" id="io-content"></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.js"></script>
+<script>
+// ─── State ──────────────────────────────────────────────────────────────────
+let ortSession = null;
+let modelBuffer = null;
+let imageElement = null;
+let lastOutputData = null;
+let lastOutputShape = null;
+let lastOutputName = null;
+let labels = null;
+let overlayCanvas = null; // for segmentation overlay
+let baseCanvas = null;    // original image
+
+// ─── ORT setup ──────────────────────────────────────────────────────────────
+ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
+
+// ─── Tabs ────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ─── Drag & Drop helpers ─────────────────────────────────────────────────────
+function setupDrop(zoneId, inputId, handler) {
+  const zone = document.getElementById(zoneId);
+  const input = document.getElementById(inputId);
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); if (e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]); });
+  input.addEventListener('change', () => { if (input.files[0]) handler(input.files[0]); });
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function log(elId, msg, cls) {
+  const el = document.getElementById(elId);
+  el.innerHTML = `<span class="${cls||''}">${msg}</span>`;
+}
+
+function setProgress(pct) {
+  document.getElementById('progress-fill').style.width = pct + '%';
+}
+
+// ─── Model loading ────────────────────────────────────────────────────────────
+setupDrop('model-drop', 'model-file', handleModelFile);
+document.getElementById('model-clear').onclick = clearModel;
+
+async function handleModelFile(file) {
+  if (!file.name.match(/\.(onnx|ort)$/i)) {
+    log('model-log', '&#x26A0; Expected .onnx or .ort file', 'warn');
+    return;
+  }
+  log('model-log', '<span class="spinner"></span>Loading model…', '');
+  document.getElementById('model-drop').style.display = 'none';
+  document.getElementById('model-loaded').style.display = 'block';
+  document.getElementById('model-name').textContent = file.name;
+  document.getElementById('model-size').textContent = fmtSize(file.size);
+
+  try {
+    modelBuffer = await file.arrayBuffer();
+    ortSession = await ort.InferenceSession.create(modelBuffer, {
+      executionProviders: ['wasm'],
+    });
+    document.getElementById('dot-model').classList.add('active');
+    log('model-log', '&#x2713; Model loaded', 'ok');
+    renderModelIO();
+    checkRunnable();
+  } catch(e) {
+    log('model-log', '&#x2717; ' + e.message, 'err');
+    document.getElementById('dot-model').className = 'dot';
+  }
+}
+
+function clearModel() {
+  ortSession = null; modelBuffer = null;
+  document.getElementById('model-drop').style.display = '';
+  document.getElementById('model-loaded').style.display = 'none';
+  document.getElementById('model-meta').innerHTML = '';
+  document.getElementById('model-log').innerHTML = '';
+  document.getElementById('dot-model').className = 'dot';
+  document.getElementById('io-panel').style.display = 'none';
+  checkRunnable();
+}
+
+function renderModelIO() {
+  if (!ortSession) return;
+  const inputs = ortSession.inputNames;
+  const outputs = ortSession.outputNames;
+  const panel = document.getElementById('io-panel');
+  const content = document.getElementById('io-content');
+
+  let html = '';
+
+  html += `<div class="section-label">Inputs (${inputs.length})</div>`;
+  inputs.forEach(name => {
+    const meta = ortSession.inputMetadata?.[name] || {};
+    const dims = meta.dims ? meta.dims.join(' × ') : '?';
+    const dtype = meta.type || '?';
+    html += `<div class="meta-item" style="margin-bottom:4px;">
+      <div class="k">${name}</div>
+      <div class="v">[${dims}] &nbsp; ${dtype}</div>
+    </div>`;
+  });
+
+  html += `<div class="divider"></div>`;
+  html += `<div class="section-label">Outputs (${outputs.length})</div>`;
+  outputs.forEach(name => {
+    const meta = ortSession.outputMetadata?.[name] || {};
+    const dims = meta.dims ? meta.dims.join(' × ') : '?';
+    const dtype = meta.type || '?';
+    html += `<div class="meta-item" style="margin-bottom:4px;">
+      <div class="k">${name}</div>
+      <div class="v">[${dims}] &nbsp; ${dtype}</div>
+    </div>`;
+  });
+
+  content.innerHTML = html;
+  panel.style.display = 'block';
+}
+
+// ─── Image loading ────────────────────────────────────────────────────────────
+setupDrop('image-drop', 'image-file', handleImageFile);
+document.getElementById('image-clear').onclick = clearImage;
+
+function handleImageFile(file) {
+  if (!file.type.startsWith('image/')) {
+    alert('Please upload an image file.');
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  imageElement = new Image();
+  imageElement.onload = () => {
+    document.getElementById('dot-image').classList.add('active');
+    document.getElementById('image-drop').style.display = 'none';
+    document.getElementById('image-loaded').style.display = 'block';
+    document.getElementById('image-name').textContent = file.name;
+    document.getElementById('image-size').textContent = `${imageElement.naturalWidth}×${imageElement.naturalHeight} · ${fmtSize(file.size)}`;
+    document.getElementById('preview-img').src = url;
+    checkRunnable();
+  };
+  imageElement.src = url;
+}
+
+function clearImage() {
+  imageElement = null;
+  document.getElementById('image-drop').style.display = '';
+  document.getElementById('image-loaded').style.display = 'none';
+  document.getElementById('dot-image').className = 'dot';
+  checkRunnable();
+}
+
+// ─── Labels loading ───────────────────────────────────────────────────────────
+document.getElementById('labels-file').addEventListener('change', function() {
+  if (!this.files[0]) return;
+  const f = this.files[0];
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      if (f.name.endsWith('.json')) {
+        labels = JSON.parse(e.target.result);
+        if (!Array.isArray(labels)) labels = Object.values(labels);
+      } else {
+        labels = e.target.result.split('\n').map(l => l.trim()).filter(Boolean);
+      }
+      document.getElementById('labels-name').textContent = `${labels.length} labels loaded`;
+    } catch(err) {
+      document.getElementById('labels-name').textContent = 'Error reading labels';
+    }
+  };
+  reader.readAsText(f);
+});
+
+// ─── Norm config ──────────────────────────────────────────────────────────────
+function updateNormFields() {
+  const val = document.getElementById('cfg-norm').value;
+  document.getElementById('norm-custom').style.display = val === 'custom' ? 'block' : 'none';
+}
+
+// ─── Run check ───────────────────────────────────────────────────────────────
+function checkRunnable() {
+  document.getElementById('run-btn').disabled = !(ortSession && imageElement);
+}
+
+// ─── Inference ───────────────────────────────────────────────────────────────
+async function runInference() {
+  if (!ortSession || !imageElement) return;
+
+  document.getElementById('run-btn').disabled = true;
+  document.getElementById('progress-wrap').style.display = 'block';
+  document.getElementById('output-actions').style.display = 'none';
+  document.getElementById('dot-output').className = 'dot';
+  setProgress(5);
+  log('run-log', '<span class="spinner"></span>Preparing input…', '');
+
+  try {
+    // Determine input shape from model metadata
+    const inputName = ortSession.inputNames[0];
+    const inputMeta = ortSession.inputMetadata?.[inputName];
+    let dims = inputMeta?.dims || null;
+
+    // Infer W/H from dims
+    const format = document.getElementById('cfg-format').value; // chw or hwc
+    let targetH = 224, targetW = 224;
+
+    if (dims) {
+      if (format === 'chw' && dims.length === 4) {
+        // [N, C, H, W]
+        targetH = (typeof dims[2] === 'number' && dims[2] > 0) ? dims[2] : 224;
+        targetW = (typeof dims[3] === 'number' && dims[3] > 0) ? dims[3] : 224;
+      } else if (format === 'hwc' && dims.length === 4) {
+        // [N, H, W, C]
+        targetH = (typeof dims[1] === 'number' && dims[1] > 0) ? dims[1] : 224;
+        targetW = (typeof dims[2] === 'number' && dims[2] > 0) ? dims[2] : 224;
+      }
+    }
+
+    setProgress(15);
+    log('run-log', `<span class="spinner"></span>Preprocessing → ${targetW}×${targetH}…`, '');
+
+    // Draw image to canvas for pixel access
+    const cvs = document.createElement('canvas');
+    cvs.width = targetW; cvs.height = targetH;
+    const ctx = cvs.getContext('2d');
+    ctx.drawImage(imageElement, 0, 0, targetW, targetH);
+    const imgData = ctx.getImageData(0, 0, targetW, targetH).data; // RGBA
+
+    const channel = document.getElementById('cfg-channel').value;
+    const norm = document.getElementById('cfg-norm').value;
+
+    let mean, std;
+    if (norm === 'imagenet') { mean = [0.485,0.456,0.406]; std = [0.229,0.224,0.225]; }
+    else if (norm === 'custom') {
+      mean = document.getElementById('cfg-mean').value.split(',').map(Number);
+      std = document.getElementById('cfg-std').value.split(',').map(Number);
+    }
+
+    const nChannels = channel === 'gray' ? 1 : 3;
+    const totalSize = nChannels * targetH * targetW;
+    const float32 = new Float32Array(totalSize);
+
+    for (let y = 0; y < targetH; y++) {
+      for (let x = 0; x < targetW; x++) {
+        const pi = (y * targetW + x) * 4;
+        let r = imgData[pi] / 255, g = imgData[pi+1] / 255, b = imgData[pi+2] / 255;
+        if (norm === 'none') { r = imgData[pi]; g = imgData[pi+1]; b = imgData[pi+2]; }
+        else if (norm === 'sym') { r = r*2-1; g = g*2-1; b = b*2-1; }
+        else if (norm === 'imagenet' || norm === 'custom') {
+          r = (r - mean[0]) / std[0];
+          g = (g - mean[1]) / std[1];
+          b = (b - mean[2]) / std[2];
+        }
+        if (channel === 'bgr') { const tmp = r; r = b; b = tmp; }
+
+        if (channel === 'gray') {
+          const gray = 0.299*r + 0.587*g + 0.114*b;
+          if (format === 'chw') float32[y*targetW + x] = gray;
+          else float32[(y*targetW + x)*1] = gray;
+        } else {
+          if (format === 'chw') {
+            float32[0*targetH*targetW + y*targetW + x] = r;
+            float32[1*targetH*targetW + y*targetW + x] = g;
+            float32[2*targetH*targetW + y*targetW + x] = b;
+          } else {
+            float32[(y*targetW + x)*3 + 0] = r;
+            float32[(y*targetW + x)*3 + 1] = g;
+            float32[(y*targetW + x)*3 + 2] = b;
+          }
+        }
+      }
+    }
+
+    setProgress(30);
+    log('run-log', '<span class="spinner"></span>Building tensor…', '');
+
+    let tensorDims;
+    if (format === 'chw') tensorDims = [1, nChannels, targetH, targetW];
+    else tensorDims = [1, targetH, targetW, nChannels];
+
+    const tensor = new ort.Tensor('float32', float32, tensorDims);
+    const feeds = { [inputName]: tensor };
+
+    setProgress(40);
+    log('run-log', '<span class="spinner"></span>Running inference…', '');
+
+    const results = await ortSession.run(feeds);
+
+    setProgress(80);
+    log('run-log', '<span class="spinner"></span>Processing output…', '');
+
+    const outName = ortSession.outputNames[0];
+    const outTensor = results[outName];
+    const outData = outTensor.data;
+    const outDims = outTensor.dims;
+
+    lastOutputData = outData;
+    lastOutputShape = outDims;
+    lastOutputName = outName;
+
+    // Store base image canvas
+    baseCanvas = document.createElement('canvas');
+    baseCanvas.width = targetW; baseCanvas.height = targetH;
+    baseCanvas.getContext('2d').drawImage(imageElement, 0, 0, targetW, targetH);
+
+    // Auto-detect output type
+    const cfgOut = document.getElementById('cfg-output').value;
+    const autoType = detectOutputType(outDims, cfgOut);
+
+    setProgress(90);
+    renderOutput(outData, outDims, targetW, targetH, autoType);
+    renderClassifyTab(outData, outDims, autoType);
+    renderInfoTab(outDims, outName, outData);
+
+    document.getElementById('dot-output').classList.add('active');
+    document.getElementById('output-actions').style.display = 'flex';
+    setProgress(100);
+    log('run-log', `<span class="ok">&#x2713; Done &nbsp;·&nbsp; output: [${[...outDims].join(', ')}] &nbsp;·&nbsp; type: ${autoType}</span>`, '');
+
+  } catch(e) {
+    log('run-log', `<span class="err">&#x2717; ${e.message}</span>`, '');
+    console.error(e);
+  } finally {
+    document.getElementById('run-btn').disabled = false;
+  }
+}
+
+function detectOutputType(dims, cfg) {
+  if (cfg !== 'auto') return cfg;
+  // [1, N] or [N] — classification
+  if (dims.length === 2 && dims[0] === 1) return 'classify';
+  if (dims.length === 1) return 'classify';
+  // [1, 3, H, W] or [1, H, W, 3] — image output
+  if (dims.length === 4) {
+    const c1 = dims[1], c2 = dims[3];
+    if (c1 === 3 || c1 === 1) return 'image';
+    if (c2 === 3 || c2 === 1) return 'image';
+    // many channels → segmentation
+    if (c1 > 3) return 'segment';
+    if (c2 > 3) return 'segment';
+  }
+  return 'raw';
+}
+
+// ─── Output rendering ─────────────────────────────────────────────────────────
+const SEG_COLORS = [
+  [70,130,180],[255,127,80],[60,179,113],[218,165,32],[147,112,219],
+  [220,20,60],[32,178,170],[255,165,0],[106,90,205],[46,139,87],
+  [255,20,147],[0,191,255],[255,215,0],[138,43,226],[0,206,209],
+  [255,69,0],[154,205,50],[72,61,139],[205,133,63],[64,224,208],
+];
+
+function renderOutput(data, dims, W, H, type) {
+  const canvas = document.getElementById('output-canvas');
+  const placeholder = document.getElementById('canvas-placeholder');
+  const overlayCtrl = document.getElementById('overlay-controls');
+  overlayCanvas = null;
+
+  canvas.style.display = 'block';
+  placeholder.style.display = 'none';
+  overlayCtrl.style.display = 'none';
+
+  const badges = document.getElementById('output-badges');
+  badges.innerHTML = '';
+
+  if (type === 'image') {
+    // Output is an image tensor: [1,C,H,W] or [1,H,W,C]
+    let outH, outW, nC;
+    let isChw = false;
+    if (dims[1] === 3 || dims[1] === 1) {
+      nC = dims[1]; outH = dims[2]; outW = dims[3]; isChw = true;
+    } else {
+      outH = dims[1]; outW = dims[2]; nC = dims[3];
+    }
+    canvas.width = outW; canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    const imgData = ctx.createImageData(outW, outH);
+
+    // Find data range for normalization
+    let mn = Infinity, mx = -Infinity;
+    for (let i = 0; i < data.length; i++) { if (data[i] < mn) mn = data[i]; if (data[i] > mx) mx = data[i]; }
+    const range = mx - mn || 1;
+
+    for (let y = 0; y < outH; y++) {
+      for (let x = 0; x < outW; x++) {
+        const pi = (y * outW + x) * 4;
+        let r, g, b;
+        if (isChw) {
+          r = data[0*outH*outW + y*outW + x];
+          g = nC > 1 ? data[1*outH*outW + y*outW + x] : r;
+          b = nC > 2 ? data[2*outH*outW + y*outW + x] : r;
+        } else {
+          r = data[(y*outW + x)*nC + 0];
+          g = nC > 1 ? data[(y*outW + x)*nC + 1] : r;
+          b = nC > 2 ? data[(y*outW + x)*nC + 2] : r;
+        }
+        imgData.data[pi]   = Math.round(((r - mn) / range) * 255);
+        imgData.data[pi+1] = Math.round(((g - mn) / range) * 255);
+        imgData.data[pi+2] = Math.round(((b - mn) / range) * 255);
+        imgData.data[pi+3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    badges.innerHTML = `<div class="badge badge-blue">image · ${outW}×${outH}</div>`;
+
+  } else if (type === 'segment') {
+    // Segmentation: [1, nClasses, H, W] — argmax
+    let nClasses, segH, segW;
+    if (dims[1] > dims[3]) {
+      nClasses = dims[1]; segH = dims[2]; segW = dims[3];
+    } else {
+      segH = dims[1]; segW = dims[2]; nClasses = dims[3];
+    }
+
+    canvas.width = segW; canvas.height = segH;
+    const ctx = canvas.getContext('2d');
+
+    // Draw original image as base
+    ctx.drawImage(imageElement, 0, 0, segW, segH);
+    const base = ctx.getImageData(0, 0, segW, segH);
+
+    // Build mask
+    const maskImg = ctx.createImageData(segW, segH);
+    for (let y = 0; y < segH; y++) {
+      for (let x = 0; x < segW; x++) {
+        let bestClass = 0, bestVal = -Infinity;
+        for (let c = 0; c < nClasses; c++) {
+          const v = dims[1] > dims[3]
+            ? data[c*segH*segW + y*segW + x]
+            : data[(y*segW + x)*nClasses + c];
+          if (v > bestVal) { bestVal = v; bestClass = c; }
+        }
+        const col = SEG_COLORS[bestClass % SEG_COLORS.length];
+        const pi = (y * segW + x) * 4;
+        maskImg.data[pi]   = col[0];
+        maskImg.data[pi+1] = col[1];
+        maskImg.data[pi+2] = col[2];
+        maskImg.data[pi+3] = 255;
+      }
+    }
+    overlayCanvas = maskImg;
+
+    // Apply overlay
+    updateOverlay();
+    overlayCtrl.style.display = 'block';
+    badges.innerHTML = `<div class="badge badge-amber">segmentation · ${nClasses} classes</div>`;
+
+  } else if (type === 'classify') {
+    // Show original image with classification overlay
+    canvas.width = imageElement.naturalWidth;
+    canvas.height = imageElement.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(imageElement, 0, 0);
+    badges.innerHTML = `<div class="badge badge-green">classification · ${data.length} classes</div>`;
+
+  } else {
+    // Raw — show as heat map of first channel / slice
+    let H2 = 1, W2 = 1;
+    if (dims.length >= 2) { H2 = dims[dims.length-2]; W2 = dims[dims.length-1]; }
+    canvas.width = W2; canvas.height = H2;
+    const ctx = canvas.getContext('2d');
+    const imgData2 = ctx.createImageData(W2, H2);
+    let mn2 = Infinity, mx2 = -Infinity;
+    const slice = Math.min(data.length, H2*W2);
+    for (let i = 0; i < slice; i++) { if(data[i]<mn2) mn2=data[i]; if(data[i]>mx2) mx2=data[i]; }
+    const rng = mx2-mn2||1;
+    for (let i = 0; i < H2*W2; i++) {
+      const v = Math.round(((data[i] - mn2)/rng)*255);
+      imgData2.data[i*4]   = v;
+      imgData2.data[i*4+1] = v;
+      imgData2.data[i*4+2] = v;
+      imgData2.data[i*4+3] = 255;
+    }
+    ctx.putImageData(imgData2, 0, 0);
+    badges.innerHTML = `<div class="badge badge-amber">raw tensor · [${[...dims].join(',')}]</div>`;
+  }
+}
+
+function updateOverlay() {
+  if (!overlayCanvas) return;
+  const canvas = document.getElementById('output-canvas');
+  const alpha = parseInt(document.getElementById('alpha-slider').value) / 100;
+  document.getElementById('alpha-val').textContent = Math.round(alpha*100) + '%';
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(imageElement, 0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = alpha;
+  const tmpCanvas = document.createElement('canvas');
+  tmpCanvas.width = canvas.width; tmpCanvas.height = canvas.height;
+  tmpCanvas.getContext('2d').putImageData(overlayCanvas, 0, 0);
+  ctx.drawImage(tmpCanvas, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
+function renderClassifyTab(data, dims, type) {
+  const el = document.getElementById('classify-content');
+  if (type !== 'classify') {
+    el.innerHTML = `<div style="color:var(--muted); font-family:var(--mono); font-size:12px;">Output is not classification (type: ${type}).</div>`;
+    return;
+  }
+
+  // Softmax
+  const arr = Array.from(data);
+  const maxV = Math.max(...arr);
+  const exps = arr.map(v => Math.exp(v - maxV));
+  const sumE = exps.reduce((a,b) => a+b, 0);
+  const probs = exps.map(v => v / sumE);
+
+  // Top-10
+  const indexed = probs.map((p,i) => [i,p]).sort((a,b) => b[1]-a[1]).slice(0,10);
+  const maxP = indexed[0][1];
+
+  let html = `<div style="margin-bottom:12px; font-family:var(--mono); font-size:11px; color:var(--muted);">Top-10 predictions (softmax)</div>`;
+  indexed.forEach(([idx, prob]) => {
+    const label = (labels && labels[idx]) ? labels[idx] : `class ${idx}`;
+    const pct = (prob * 100).toFixed(2);
+    const w = (prob / maxP * 100).toFixed(1);
+    html += `<div class="class-bar">
+      <div class="cb-head"><span class="cb-label">${label}</span><span class="cb-val">${pct}%</span></div>
+      <div class="cb-track"><div class="cb-fill" style="width:${w}%"></div></div>
+    </div>`;
+  });
+  el.innerHTML = html;
+
+  // Switch to classify tab
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('[data-tab="classify"]').classList.add('active');
+  document.getElementById('tab-classify').classList.add('active');
+}
+
+function renderInfoTab(dims, name, data) {
+  const el = document.getElementById('info-content');
+  let mn = Infinity, mx = -Infinity, sum = 0;
+  const n = data.length;
+  for (let i = 0; i < n; i++) {
+    if (data[i] < mn) mn = data[i];
+    if (data[i] > mx) mx = data[i];
+    sum += data[i];
+  }
+  const mean = sum / n;
+  let variance = 0;
+  for (let i = 0; i < n; i++) variance += (data[i]-mean)**2;
+  const std = Math.sqrt(variance/n);
+
+  el.innerHTML = `<div class="tensor-info">
+    <div class="ti-row"><span class="ti-k">name</span><span class="ti-v">${name}</span></div>
+    <div class="ti-row"><span class="ti-k">shape</span><span class="ti-v">[${[...dims].join(', ')}]</span></div>
+    <div class="ti-row"><span class="ti-k">dtype</span><span class="ti-v">float32</span></div>
+    <div class="ti-row"><span class="ti-k">elements</span><span class="ti-v">${n.toLocaleString()}</span></div>
+    <div class="ti-row"><span class="ti-k">min</span><span class="ti-v">${mn.toFixed(6)}</span></div>
+    <div class="ti-row"><span class="ti-k">max</span><span class="ti-v">${mx.toFixed(6)}</span></div>
+    <div class="ti-row"><span class="ti-k">mean</span><span class="ti-v">${mean.toFixed(6)}</span></div>
+    <div class="ti-row"><span class="ti-k">std</span><span class="ti-v">${std.toFixed(6)}</span></div>
+  </div>`;
+}
+
+// ─── Downloads ────────────────────────────────────────────────────────────────
+function downloadOutput() {
+  const canvas = document.getElementById('output-canvas');
+  if (!canvas || canvas.style.display === 'none') return;
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = 'onnx_output.png';
+  a.click();
+}
+
+function downloadTensor() {
+  if (!lastOutputData) return;
+  const payload = {
+    name: lastOutputName,
+    shape: [...lastOutputShape],
+    dtype: 'float32',
+    data: Array.from(lastOutputData),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'onnx_output_tensor.json';
+  a.click();
+}
+</script>
+</body>
+</html>
